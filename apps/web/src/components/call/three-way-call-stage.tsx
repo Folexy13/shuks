@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Room, RoomEvent, Track } from "livekit-client";
 import {
@@ -143,15 +143,15 @@ export function ThreeWayCallStage({
       });
   }, [session.callActive]);
 
-  const stopSpeechRecognition = () => {
+  const stopSpeechRecognition = useCallback(() => {
     if (recognitionRef.current) {
       recognitionRef.current.stop();
       recognitionRef.current = null;
     }
     setInterimCaption("");
-  };
+  }, []);
 
-  const cleanupMediaAndRoom = () => {
+  const cleanupMediaAndRoom = useCallback(() => {
     stopSpeechRecognition();
     if (
       mediaRecorderRef.current &&
@@ -186,13 +186,13 @@ export function ThreeWayCallStage({
     setCameraEnabled(false);
     setRemoteVideoAttached(false);
     setMicLevel(0);
-  };
+  }, [stopSpeechRecognition]);
 
   useEffect(() => {
     return () => {
       cleanupMediaAndRoom();
     };
-  }, []);
+  }, [cleanupMediaAndRoom]);
 
   useEffect(() => {
     if (cameraEnabled && localVideoRef.current && mediaStreamRef.current) {
