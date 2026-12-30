@@ -27,15 +27,15 @@ export function Navbar() {
           aria-label="Primary navigation"
           className="hidden md:flex items-center gap-8 text-sm font-medium text-muted"
         >
-          <a href="/#directory" className="hover:text-ink transition-colors">
+          <Link href="/#directory" className="hover:text-ink transition-colors">
             Artisan Directory
-          </a>
-          <a
+          </Link>
+          <Link
             href="/#how-it-works"
             className="hover:text-ink transition-colors"
           >
             How Escrow Works
-          </a>
+          </Link>
           <Link
             href="/onboarding?role=artisan"
             className="hover:text-terracotta transition-colors"
