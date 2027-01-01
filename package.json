@@ -1,0 +1,28 @@
+{
+  "name": "shuks-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev:api": "pnpm --filter @shuks/api dev",
+    "dev:web": "pnpm --filter @shuks/web dev",
+    "dev:mobile": "pnpm --filter @shuks/mobile start",
+    "build": "pnpm --filter @shuks/shared build && pnpm --filter @shuks/api build && pnpm --filter @shuks/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @shuks/shared test && pnpm --filter @shuks/api test && pnpm --filter @shuks/web test",
+    "db:generate": "pnpm --filter @shuks/api db:generate",
+    "db:push": "pnpm --filter @shuks/api db:push",
+    "db:seed": "pnpm --filter @shuks/api db:seed"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
+  }
+}

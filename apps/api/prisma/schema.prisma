@@ -1,0 +1,462 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PASSENGER
+  DRIVER
+  OPERATOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum KycStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum OnlineStatus {
+  OFFLINE
+  ONLINE
+  ON_TRIP
+}
+
+enum VehicleTier {
+  SHUKS_GO
+  SHUKS_COMFORT
+  SHUKS_XL
+}
+
+enum KycDocType {
+  GOV_ID
+  DRIVER_LICENSE
+  VEHICLE_REGISTRATION
+  INSURANCE
+}
+
+enum KycDocStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SavedPlaceLabel {
+  HOME
+  WORK
+  CUSTOM
+}
+
+enum TripStatus {
+  SCHEDULED
+  REQUESTED
+  OFFERED
+  ACCEPTED
+  DRIVER_ARRIVED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentProvider {
+  STRIPE
+  WALLET
+  SANDBOX
+}
+
+enum PaymentStatus {
+  REQUIRES_AUTH
+  AUTHORIZED
+  CAPTURED
+  REFUNDED
+  FAILED
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED_CENTS
+}
+
+enum SosStatus {
+  OPEN
+  ACKNOWLEDGED
+  ESCALATED
+  RESOLVED
+}
+
+model User {
+  id             String       @id @default(uuid()) @db.Uuid
+  email          String       @unique
+  phoneEncrypted String       @default("")
+  phoneHash      String       @unique
+  fullName       String
+  role           UserRole     @default(PASSENGER)
+  status         UserStatus   @default(ACTIVE)
+  oauthProvider  String?
+  oauthSub       String?
+  ratingAvg      Decimal      @default(5.00) @db.Decimal(3, 2)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+
+  refreshTokens  RefreshToken[]
+  driverProfile  DriverProfile?
+  savedPlaces    SavedPlace[]
+  passengerTrips Trip[]       @relation("PassengerTrips")
+  driverTrips    Trip[]       @relation("DriverTrips")
+  messages       TripMessage[]
+  payments       PaymentTransaction[]
+  walletLedger   WalletLedger[]
+  ratingsGiven   Rating[]     @relation("RatingsGiven")
+  ratingsReceived Rating[]    @relation("RatingsReceived")
+  sosTriggered   SosAlert[]   @relation("SosTriggered")
+  sosResolved    SosAlert[]   @relation("SosResolved")
+  kycReviewed    KycDocument[] @relation("KycReviewed")
+  pricingUpdates PricingRule[]
+  auditLogs      AuditLog[]
+
+  @@index([role, status])
+  @@index([oauthProvider, oauthSub])
+}
+
+model OtpChallenge {
+  id               String    @id @default(uuid()) @db.Uuid
+  channel          String
+  identifierHash   String
+  identifierRaw    String
+  role             UserRole
+  codeHash         String
+  attempts         Int       @default(0)
+  maxAttempts      Int       @default(5)
+  expiresAt        DateTime
+  consumedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([identifierHash, createdAt])
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  familyId   String    @db.Uuid
+  deviceInfo String    @default("unknown")
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  ipHash     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model DriverProfile {
+  id                     String       @id @default(uuid()) @db.Uuid
+  userId                 String       @unique @db.Uuid
+  kycStatus              KycStatus    @default(PENDING)
+  onlineStatus           OnlineStatus @default(OFFLINE)
+  stripeConnectAccountId String?
+  currentLat             Float?
+  currentLng             Float?
+  heading                Float?
+  vehicleTier            VehicleTier  @default(SHUKS_GO)
+  lastSeenAt             DateTime?
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicles     Vehicle[]
+  kycDocuments KycDocument[]
+  payouts      DriverPayout[]
+
+  @@index([onlineStatus, kycStatus])
+  @@index([vehicleTier])
+}
+
+model Vehicle {
+  id          String      @id @default(uuid()) @db.Uuid
+  driverId    String      @db.Uuid
+  make        String
+  model       String
+  year        Int
+  color       String
+  plateNumber String      @unique
+  capacity    Int
+  tier        VehicleTier
+  verified    Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+
+  driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([driverId])
+}
+
+model KycDocument {
+  id           String       @id @default(uuid()) @db.Uuid
+  driverId     String       @db.Uuid
+  docType      KycDocType
+  storageKey   String       @unique
+  encryptionIv String
+  authTag      String       @default("")
+  keyVersion   String       @default("v1")
+  mimeType     String
+  status       KycDocStatus @default(PENDING)
+  reviewedById String?      @db.Uuid
+  reviewNotes  String?
+  reviewedAt   DateTime?
+  createdAt    DateTime     @default(now())
+
+  driver     DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  reviewedBy User?         @relation("KycReviewed", fields: [reviewedById], references: [id])
+
+  @@index([driverId, status])
+  @@index([status, createdAt])
+}
+
+model SavedPlace {
+  id         String          @id @default(uuid()) @db.Uuid
+  userId     String          @db.Uuid
+  label      SavedPlaceLabel
+  customName String?
+  address    String
+  lat        Float
+  lng        Float
+  createdAt  DateTime        @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Trip {
+  id                 String      @id @default(uuid()) @db.Uuid
+  passengerId        String      @db.Uuid
+  driverId           String?     @db.Uuid
+  vehicleTier        VehicleTier
+  status             TripStatus  @default(REQUESTED)
+  pickupAddress      String
+  pickupLat          Float
+  pickupLng          Float
+  dropoffAddress     String
+  dropoffLat         Float
+  dropoffLng         Float
+  scheduledAt        DateTime?
+  estimatedFareCents Int
+  finalFareCents     Int?
+  surgeMultiplier    Decimal     @default(1.00) @db.Decimal(4, 2)
+  discountCents      Int         @default(0)
+  tipCents           Int         @default(0)
+  currency           String      @default("USD")
+  promoCodeId        String?     @db.Uuid
+  proxySessionSid    String?
+  shareTokenHash     String?     @unique
+  shareExpiresAt     DateTime?
+  startedAt          DateTime?
+  completedAt        DateTime?
+  cancelledReason    String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  passenger User           @relation("PassengerTrips", fields: [passengerId], references: [id])
+  driver    User?          @relation("DriverTrips", fields: [driverId], references: [id])
+  promoCode PromoCode?     @relation(fields: [promoCodeId], references: [id])
+  waypoints TripWaypoint[]
+  messages  TripMessage[]
+  payments  PaymentTransaction[]
+  ledger    WalletLedger[]
+  payouts   DriverPayout[]
+  sosAlerts SosAlert[]
+  ratings   Rating[]
+
+  @@index([passengerId, createdAt])
+  @@index([driverId, status])
+  @@index([status, createdAt])
+}
+
+model TripWaypoint {
+  id        String    @id @default(uuid()) @db.Uuid
+  tripId    String    @db.Uuid
+  sequence  Int
+  address   String
+  lat       Float
+  lng       Float
+  arrivedAt DateTime?
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, sequence])
+}
+
+model TripMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  tripId    String   @db.Uuid
+  senderId  String   @db.Uuid
+  body      String
+  createdAt DateTime @default(now())
+
+  trip   Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  sender User @relation(fields: [senderId], references: [id])
+
+  @@index([tripId, createdAt])
+}
+
+model PaymentTransaction {
+  id               String          @id @default(uuid()) @db.Uuid
+  tripId           String?         @db.Uuid
+  userId           String          @db.Uuid
+  provider         PaymentProvider
+  providerIntentId String          @unique
+  amountCents      Int
+  tipCents         Int             @default(0)
+  currency         String          @default("USD")
+  status           PaymentStatus
+  receiptUrl       String?
+  createdAt        DateTime        @default(now())
+
+  trip Trip? @relation(fields: [tripId], references: [id])
+  user User  @relation(fields: [userId], references: [id])
+
+  @@index([tripId])
+  @@index([userId, createdAt])
+}
+
+model WalletLedger {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @db.Uuid
+  tripId            String?  @db.Uuid
+  deltaCents        Int
+  balanceAfterCents Int
+  reason            String
+  createdAt         DateTime @default(now())
+
+  user User  @relation(fields: [userId], references: [id])
+  trip Trip? @relation(fields: [tripId], references: [id])
+
+  @@index([userId, createdAt])
+}
+
+model DriverPayout {
+  id               String       @id @default(uuid()) @db.Uuid
+  driverId         String       @db.Uuid
+  tripId           String?      @db.Uuid
+  grossCents       Int
+  platformFeeCents Int
+  netCents         Int
+  stripeTransferId String?
+  status           PayoutStatus @default(PENDING)
+  createdAt        DateTime     @default(now())
+
+  driver DriverProfile @relation(fields: [driverId], references: [id])
+  trip   Trip?         @relation(fields: [tripId], references: [id])
+
+  @@index([driverId, createdAt])
+}
+
+model PricingRule {
+  id               String      @id @default(uuid()) @db.Uuid
+  name             String
+  vehicleTier      VehicleTier
+  geofenceName     String
+  baseFareCents    Int
+  perKmCents       Int
+  perMinCents      Int
+  minimumFareCents Int
+  surgeMultiplier  Decimal     @default(1.00) @db.Decimal(4, 2)
+  taxRateBps       Int         @default(850)
+  active           Boolean     @default(true)
+  updatedById      String      @db.Uuid
+  updatedAt        DateTime    @updatedAt
+
+  updatedBy User @relation(fields: [updatedById], references: [id])
+
+  @@unique([vehicleTier, geofenceName])
+  @@index([active, vehicleTier])
+}
+
+model PromoCode {
+  id               String       @id @default(uuid()) @db.Uuid
+  code             String       @unique
+  discountType     DiscountType
+  discountValue    Int
+  maxDiscountCents Int?
+  usageLimit       Int?
+  usedCount        Int          @default(0)
+  expiresAt        DateTime?
+  active           Boolean      @default(true)
+  createdAt        DateTime     @default(now())
+
+  trips Trip[]
+
+  @@index([active, code])
+}
+
+model SosAlert {
+  id                String    @id @default(uuid()) @db.Uuid
+  tripId            String    @db.Uuid
+  triggeredById     String    @db.Uuid
+  lat               Float
+  lng               Float
+  status            SosStatus @default(OPEN)
+  webhookDispatched Boolean   @default(false)
+  resolvedById      String?   @db.Uuid
+  resolutionNotes   String?
+  createdAt         DateTime  @default(now())
+  resolvedAt        DateTime?
+
+  trip        Trip  @relation(fields: [tripId], references: [id])
+  triggeredBy User  @relation("SosTriggered", fields: [triggeredById], references: [id])
+  resolvedBy  User? @relation("SosResolved", fields: [resolvedById], references: [id])
+
+  @@index([status, createdAt])
+  @@index([tripId])
+}
+
+model Rating {
+  id        String   @id @default(uuid()) @db.Uuid
+  tripId    String   @db.Uuid
+  raterId   String   @db.Uuid
+  rateeId   String   @db.Uuid
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  trip  Trip @relation(fields: [tripId], references: [id])
+  rater User @relation("RatingsGiven", fields: [raterId], references: [id])
+  ratee User @relation("RatingsReceived", fields: [rateeId], references: [id])
+
+  @@unique([tripId, raterId])
+  @@index([rateeId])
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String   @db.Uuid
+  actorRole    String
+  action       String
+  targetType   String
+  targetId     String
+  metadataJson Json
+  ipHash       String?
+  createdAt    DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id])
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}

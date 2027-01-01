@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build/
+.expo/
+.env
+.env.local
+.env.*.local
+coverage/
+*.log
+.DS_Store
+apps/api/sandbox-storage/

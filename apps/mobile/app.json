@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Shuks",
+    "slug": "shuks-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "shuks",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.shuks.mobile"
+    },
+    "android": {
+      "package": "app.shuks.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#111217"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": ["expo-router", "expo-secure-store"]
+  }
+}
